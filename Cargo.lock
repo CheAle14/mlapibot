@@ -1207,12 +1207,9 @@ dependencies = [
 
 [[package]]
 name = "html-escape"
-version = "0.2.13"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d1ad449764d627e22bfd7cd5e8868264fc9236e07c752972b4080cd351cb476"
-dependencies = [
- "utf8-width",
-]
+checksum = "d45ed4d99334da2a2f221504e8ffc8ad09baf2a452b154465a976bfde697b004"
 
 [[package]]
 name = "http"
@@ -3024,8 +3021,8 @@ dependencies = [
 
 [[package]]
 name = "roux"
-version = "2.4.0"
-source = "git+https://github.com/CheAle14/roux.git?rev=58010986e6f43bb82e62856a242d386020bf1586#58010986e6f43bb82e62856a242d386020bf1586"
+version = "2.5.0"
+source = "git+https://github.com/CheAle14/roux.git?rev=45c978d0631c038ea1348bcda0f03976c60b0e7f#45c978d0631c038ea1348bcda0f03976c60b0e7f"
 dependencies = [
  "html-escape",
  "maybe-async",
@@ -4145,12 +4142,6 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
-
-[[package]]
-name = "utf8-width"
-version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1292c0d970b54115d14f2492fe0170adf21d68a1de108eebc51c1df4f346a091"
 
 [[package]]
 name = "utf8_iter"

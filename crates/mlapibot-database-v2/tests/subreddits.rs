@@ -50,6 +50,7 @@ async fn insert_and_fetch_subreddits() -> DbResult<()> {
             flair_id: String::new(),
             css_class: None,
             ignore_post_title_contains: Vec::new(),
+            approve_staff_comments: false,
         },
         mod_status: StatusModule {
             enabled: true,

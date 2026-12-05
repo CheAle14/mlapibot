@@ -23,6 +23,7 @@ use roux::{
 use crate::{
     Submission,
     client::{ModuleRedditClient, module::impl_mask_subreddits},
+    exts::ModerationExt,
 };
 
 pub struct CommentStaffReplies {
@@ -583,6 +584,12 @@ impl super::Module for CommentStaffReplies {
             .insert_staff_reply(comment_id, post_id, comment.author(), comment.body(), utc)
             .await
             .with_context(|| format!("staff reply {post_id} / {comment_id}"))?;
+
+        if config.approve_staff_comments && !comment.has_any_mod_action_by_human() {
+            if let Err(err) = comment.approve().await {
+                eprintln!("Failed to approve comment from staff: {}", err);
+            }
+        }
 
         self.update_or_make_staff_reply_comment(
             client,

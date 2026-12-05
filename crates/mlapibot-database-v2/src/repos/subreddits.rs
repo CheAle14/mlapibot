@@ -429,6 +429,8 @@ pub struct StaffReplyModule {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub css_class: Option<String>,
     pub ignore_post_title_contains: Vec<String>,
+    #[serde(default)]
+    pub approve_staff_comments: bool,
 }
 
 impl StaffReplyModule {
