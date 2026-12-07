@@ -108,10 +108,16 @@ impl DetectionExt for Detection {
 }
 
 pub trait ModerationExt {
+    fn is_removed(&self) -> bool;
     fn has_any_mod_action_by_human(&self) -> bool;
 }
 
 impl ModerationExt for Submission {
+    fn is_removed(&self) -> bool {
+        self.moderation()
+            .is_some_and(|moddata| moddata.removed || moddata.banned_by.is_some())
+    }
+
     fn has_any_mod_action_by_human(&self) -> bool {
         let Some(moddata) = self.moderation() else {
             return false;
@@ -134,8 +140,33 @@ impl ModerationExt for Submission {
 }
 
 impl<T> ModerationExt for LatestComment<T> {
+    fn is_removed(&self) -> bool {
+        self.removed().is_some_and(|b| b) || self.banned_by().is_some()
+    }
+
     fn has_any_mod_action_by_human(&self) -> bool {
         for option in [self.approved_by(), self.banned_by()] {
+            if let Some(by) = option {
+                if by != "AutoModerator" && by != "reddit" {
+                    return true;
+                }
+            }
+        }
+
+        false
+    }
+}
+
+impl ModerationExt for roux::api::ArticleCommentData {
+    fn is_removed(&self) -> bool {
+        self.common.removed.is_some_and(|b| b) || self.common.banned_by.is_some()
+    }
+
+    fn has_any_mod_action_by_human(&self) -> bool {
+        for option in [
+            self.common.approved_by.as_ref(),
+            self.common.banned_by.as_ref(),
+        ] {
             if let Some(by) = option {
                 if by != "AutoModerator" && by != "reddit" {
                     return true;

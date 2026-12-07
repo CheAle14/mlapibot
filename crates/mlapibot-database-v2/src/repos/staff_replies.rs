@@ -1,3 +1,4 @@
+use chrono::TimeDelta;
 use mlapibot_common::hash::Base64Hash;
 
 use crate::{DateTimeUtc, client::PgClient};
@@ -10,6 +11,7 @@ pub struct StaffReply {
     pub content: String,
     pub last_updated: DateTimeUtc,
     pub created_at: DateTimeUtc,
+    pub auto_approved: bool,
 }
 
 impl StaffReply {
@@ -23,7 +25,14 @@ impl StaffReply {
             .signed_duration_since(self.created_at)
             .abs();
 
-        self.last_updated + between_create_and_update
+        let usual_time = self.last_updated + between_create_and_update;
+
+        let at_least_one_min = self
+            .created_at
+            .checked_add_signed(TimeDelta::minutes(1))
+            .expect("in range");
+
+        at_least_one_min.max(usual_time)
     }
 
     pub fn is_outdated(&self, now: DateTimeUtc) -> bool {
@@ -70,6 +79,8 @@ pub trait StaffReplyRepo {
         comment_id: &str,
         content: &str,
     ) -> Result<(), Self::Error>;
+
+    async fn set_staff_reply_approved(&self, comment_id: &str) -> Result<(), Self::Error>;
 
     async fn update_staff_reply_thread_suffix(
         &self,
@@ -144,6 +155,20 @@ impl StaffReplyRepo for PgClient {
         Ok(())
     }
 
+    async fn set_staff_reply_approved(&self, comment_id: &str) -> Result<(), Self::Error> {
+        self.execute(
+            r"
+            UPDATE staff_replies SET
+                auto_approved=TRUE
+            WHERE comment_id=$1
+            ",
+            &[&comment_id],
+        )
+        .await?;
+
+        Ok(())
+    }
+
     async fn update_staff_reply_thread_suffix(
         &self,
         post_id: &str,
@@ -185,7 +210,7 @@ impl StaffReplyRepo for PgClient {
     async fn get_staff_replies_in(&self, post_id: &str) -> Result<Vec<StaffReply>, Self::Error> {
         self.query_map(
             "
-            SELECT comment_id, author_name, content, last_updated, created_at
+            SELECT comment_id, author_name, content, last_updated, created_at, auto_approved
             FROM staff_replies
             WHERE post_id=$1
             ORDER BY created_at",
@@ -198,6 +223,7 @@ impl StaffReplyRepo for PgClient {
                     content: r.get(2),
                     last_updated: r.get(3),
                     created_at: r.get(4),
+                    auto_approved: r.get(5),
                 })
             },
         )

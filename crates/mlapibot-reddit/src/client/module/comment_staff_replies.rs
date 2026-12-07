@@ -223,6 +223,7 @@ impl CommentStaffReplies {
 
         let mut new_replies = Vec::new();
         let mut reply_map = HashMap::new();
+        let mut auto_approve_comments = Vec::new();
         for reply in &mut *replies {
             reply_map.insert(reply.comment_id.clone(), reply);
         }
@@ -237,10 +238,6 @@ impl CommentStaffReplies {
             )
             .await?;
 
-        if post_id == "1tqhb8o" {
-            println!("looking for staff: {:#?}", config);
-        }
-
         struct Visitor<'a, 'b> {
             now: DateTime<Utc>,
             map: &'a mut HashMap<String, &'b mut StaffReply>,
@@ -248,6 +245,7 @@ impl CommentStaffReplies {
             db: &'a PgClient,
             config: &'a StaffReplyModule,
             total_comments: &'a mut u64,
+            auto_approve_comments: &'a mut Vec<&'b str>,
         }
 
         impl<'a, 'b> CommentVisitor for Visitor<'a, 'b> {
@@ -258,15 +256,6 @@ impl CommentStaffReplies {
                 comment: &ArticleCommentData,
             ) -> Result<(), Self::Error> {
                 *self.total_comments += 1;
-
-                if comment.common.link_id.id() == "1tqhb8o" {
-                    println!(
-                        "dbg: id={} template_id={:?} css_class={:?}",
-                        comment.common.id,
-                        comment.common.author_flair_template_id,
-                        comment.common.author_flair_css_class
-                    );
-                }
 
                 if let Some(staff_reply) = self.map.remove(&comment.common.id) {
                     staff_reply.content = comment.common.body.to_owned();
@@ -280,6 +269,17 @@ impl CommentStaffReplies {
                         .update_staff_reply_content(&staff_reply.comment_id, &staff_reply.content)
                         .await
                         .context("update staff reply")?;
+
+                    let can_auto_approve = !staff_reply.auto_approved
+                        && comment.common.can_mod_post
+                        && comment.is_removed()
+                        && !comment.common.approved.is_some_and(|b| b)
+                        && !comment.has_any_mod_action_by_human();
+
+                    if can_auto_approve {
+                        self.auto_approve_comments
+                            .push(staff_reply.comment_id.as_str());
+                    }
                 } else if self.config.is_staff(
                     comment
                         .common
@@ -308,6 +308,7 @@ impl CommentStaffReplies {
                         content: comment.common.body.clone(),
                         last_updated: utc,
                         created_at: utc,
+                        auto_approved: false,
                     };
 
                     self.db
@@ -321,8 +322,7 @@ impl CommentStaffReplies {
                         .await?;
 
                     self.new.push(reply);
-                }
-
+                };
                 Ok(())
             }
         }
@@ -336,9 +336,20 @@ impl CommentStaffReplies {
                 db: client.db,
                 config,
                 total_comments: &mut counts.total,
+                auto_approve_comments: &mut auto_approve_comments,
             },
         )
         .await?;
+
+        if config.approve_staff_comments {
+            for id in auto_approve_comments {
+                let fullname = ThingFullname::from_comment_id(id);
+                if let Err(err) = client.client.approve(&fullname).await {
+                    eprintln!("Failed to approve comment {id}: {err}");
+                }
+                client.db.set_staff_reply_approved(id).await?;
+            }
+        }
 
         for (_, unseen) in reply_map {
             // we don't care about unseen ones that we don't think are outdated.
@@ -584,12 +595,6 @@ impl super::Module for CommentStaffReplies {
             .insert_staff_reply(comment_id, post_id, comment.author(), comment.body(), utc)
             .await
             .with_context(|| format!("staff reply {post_id} / {comment_id}"))?;
-
-        if config.approve_staff_comments && !comment.has_any_mod_action_by_human() {
-            if let Err(err) = comment.approve().await {
-                eprintln!("Failed to approve comment from staff: {}", err);
-            }
-        }
 
         self.update_or_make_staff_reply_comment(
             client,
