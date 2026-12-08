@@ -1,6 +1,6 @@
 pub struct StaffReplyApprove;
 
-impl super::Migration for DynamicWordList {
+impl super::Migration for StaffReplyApprove {
     async fn apply(conn: &tokio_postgres::Transaction<'_>) -> crate::errors::DbResult<()> {
         conn.batch_execute(
             "
